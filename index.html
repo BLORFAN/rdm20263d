@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulateur RDM 3D — STI2D</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0a0f1e;--panel:#111827;--panel2:#1a2235;--border:#2a3a5a;
+  --t1:#00d4ff;--t2:#e63946;--t3:#16db65;--t4:#ff8c00;--t5:#b44fff;
+  --text:#e2e8f0;--muted:#64748b;
+  --ff:'Exo 2',sans-serif;--fm:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--ff);min-height:100vh;overflow-x:hidden}
+
+/* ── TOP BAR ── */
+#topbar{
+  position:fixed;top:0;left:0;right:0;z-index:100;
+  background:rgba(10,15,30,.92);border-bottom:1px solid var(--border);
+  backdrop-filter:blur(14px);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.7rem 2rem;gap:1rem;
+}
+#topbar .brand{font-size:1.2rem;font-weight:900;letter-spacing:1px;
+  background:linear-gradient(90deg,var(--t1),var(--t5));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.mode-tabs{display:flex;gap:.4rem;flex-wrap:wrap}
+.tab{padding:.45rem 1.1rem;border-radius:8px;border:1.5px solid var(--border);
+  background:transparent;color:var(--muted);font-family:var(--ff);font-size:.82rem;
+  font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.5px}
+.tab:hover{border-color:var(--t1);color:var(--t1)}
+.tab.active{color:#000;border-color:transparent}
+.tab.t-traction.active{background:var(--t1)}
+.tab.t-compression.active{background:var(--t2)}
+.tab.t-flexion.active{background:var(--t3)}
+.tab.t-torsion.active{background:var(--t4)}
+
+/* ── LAYOUT ── */
+#app{display:flex;height:100vh;padding-top:56px}
+
+/* ── CANVAS ── */
+#canvas-wrap{
+  flex:1;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse at 30% 40%,#0d1a3a 0%,#050810 70%);
+}
+#canvas3d{width:100%;height:100%;display:block}
+
+/* ── SIDE PANEL ── */
+#panel{
+  width:320px;min-width:320px;background:var(--panel);
+  border-left:1px solid var(--border);overflow-y:auto;
+  display:flex;flex-direction:column;
+}
+.panel-section{padding:1.3rem 1.4rem;border-bottom:1px solid var(--border)}
+.panel-title{font-size:.72rem;text-transform:uppercase;letter-spacing:2px;
+  color:var(--muted);margin-bottom:.9rem;font-weight:700}
+
+/* Sliders */
+.ctrl{margin-bottom:1rem}
+.ctrl label{display:flex;justify-content:space-between;font-size:.85rem;font-weight:600;margin-bottom:.4rem}
+.ctrl label span{font-family:var(--fm);color:var(--t1);font-size:.82rem}
+input[type=range]{width:100%;height:6px;border-radius:3px;
+  -webkit-appearance:none;background:var(--border);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;
+  border-radius:50%;background:var(--t1);cursor:pointer;box-shadow:0 0 8px var(--t1)}
+
+/* Metrics */
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.metric{background:var(--panel2);border:1px solid var(--border);border-radius:10px;padding:.8rem .9rem}
+.metric .ml{font-size:.7rem;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:.2rem}
+.metric .mv{font-family:var(--fm);font-size:1.1rem;font-weight:700}
+.metric.ok .mv{color:var(--t3)}
+.metric.warn .mv{color:var(--t4)}
+.metric.bad .mv{color:var(--t2)}
+
+/* Status bar */
+.status{display:flex;align-items:center;gap:.6rem;padding:.7rem 1.1rem;
+  border-radius:10px;margin:0 1.4rem 1rem;font-weight:700;font-size:.88rem}
+.status.ok{background:rgba(22,219,101,.12);border:1.5px solid var(--t3);color:var(--t3)}
+.status.warn{background:rgba(255,140,0,.12);border:1.5px solid var(--t4);color:var(--t4)}
+.status.bad{background:rgba(230,57,70,.15);border:1.5px solid var(--t2);color:var(--t2)}
+.status .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.status.ok .dot{background:var(--t3);box-shadow:0 0 8px var(--t3)}
+.status.warn .dot{background:var(--t4);box-shadow:0 0 8px var(--t4)}
+.status.bad .dot{background:var(--t2);box-shadow:0 0 8px var(--t2);animation:blink 1s infinite}
+
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* Info box */
+.info-box{background:var(--panel2);border-radius:10px;padding:1rem 1.1rem;margin:0 1.4rem 1rem;
+  font-size:.84rem;line-height:1.7;border:1px solid var(--border)}
+.info-box strong{color:var(--t1)}
+
+/* Formula display */
+.formula-box{background:#070e20;border:1px solid var(--border);border-radius:10px;
+  padding:.9rem 1.1rem;margin:0 1.4rem 1rem;font-family:var(--fm);font-size:.82rem;
+  color:var(--t1);line-height:1.8}
+
+/* Anim button */
+.btn{width:calc(100% - 2.8rem);margin:0 1.4rem .8rem;padding:.7rem 1rem;
+  border-radius:10px;border:none;font-family:var(--ff);font-size:.9rem;font-weight:700;
+  cursor:pointer;transition:all .2s}
+.btn-anim{background:linear-gradient(90deg,var(--t1),var(--t5));color:#000}
+.btn-reset{background:var(--panel2);color:var(--text);border:1.5px solid var(--border)}
+.btn-reset:hover{border-color:var(--t1);color:var(--t1)}
+
+/* LEGEND */
+.legend{display:flex;flex-direction:column;gap:.5rem;padding:1rem 1.4rem}
+.leg-item{display:flex;align-items:center;gap:.7rem;font-size:.82rem}
+.leg-col{width:18px;height:18px;border-radius:4px;flex-shrink:0}
+
+/* overlay labels on canvas */
+#overlay{position:absolute;top:0;left:0;pointer-events:none;width:100%;height:100%}
+.lbl3d{position:absolute;background:rgba(10,15,30,.8);border:1px solid var(--border);
+  border-radius:6px;padding:.3rem .7rem;font-size:.78rem;font-weight:700;
+  backdrop-filter:blur(4px);white-space:nowrap;transform:translate(-50%,-50%)}
+
+/* Mode description bar at bottom of canvas */
+#mode-bar{
+  position:absolute;bottom:1rem;left:1rem;right:1rem;
+  background:rgba(10,15,30,.85);border:1px solid var(--border);
+  border-radius:12px;padding:.7rem 1.2rem;
+  display:flex;align-items:center;justify-content:space-between;
+  backdrop-filter:blur(8px);font-size:.82rem;
+}
+#mode-bar .mode-name{font-size:1.1rem;font-weight:900;letter-spacing:1px}
+#mode-bar .mode-desc{color:var(--muted);max-width:500px}
+
+/* STRESS gradient bar */
+.stress-bar-wrap{padding:.5rem 1.4rem 1rem}
+.stress-bar-label{font-size:.7rem;text-transform:uppercase;letter-spacing:1.5px;color:var(--muted);margin-bottom:.4rem}
+.stress-bar{height:14px;border-radius:7px;background:linear-gradient(90deg,#00d4ff,#16db65,#ff8c00,#e63946);position:relative}
+.stress-needle{position:absolute;top:-4px;width:4px;height:22px;background:#fff;border-radius:2px;
+  box-shadow:0 0 8px #fff;transition:left .4s}
+.stress-bar-ticks{display:flex;justify-content:space-between;font-family:var(--fm);font-size:.68rem;color:var(--muted);margin-top:.3rem}
+
+@media(max-width:900px){
+  #panel{width:260px;min-width:260px}
+  .mode-tabs .tab{padding:.35rem .7rem;font-size:.75rem}
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="brand">RDM · Simulateur 3D</div>
+  <div class="mode-tabs">
+    <button class="tab t-traction active" onclick="setMode('traction')">TRACTION</button>
+    <button class="tab t-compression" onclick="setMode('compression')">COMPRESSION</button>
+    <button class="tab t-flexion" onclick="setMode('flexion')">FLEXION</button>
+    <button class="tab t-torsion" onclick="setMode('torsion')">TORSION</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- 3D CANVAS -->
+  <div id="canvas-wrap">
+    <canvas id="canvas3d"></canvas>
+    <div id="overlay"></div>
+    <div id="mode-bar">
+      <div id="mb-name" class="mode-name" style="color:var(--t1)">TRACTION</div>
+      <div id="mb-desc" class="mode-desc">Force axiale qui étire la pièce — les fibres s'allongent, la section se réduit (striction)</div>
+    </div>
+  </div>
+
+  <!-- SIDE PANEL -->
+  <div id="panel">
+
+    <div class="panel-section">
+      <div class="panel-title">Paramètres de la pièce</div>
+      <div class="ctrl">
+        <label>Diamètre d (mm) <span id="vd">30</span></label>
+        <input type="range" id="sd" min="10" max="80" value="30" oninput="update()">
+      </div>
+      <div class="ctrl">
+        <label>Longueur L (mm) <span id="vl">200</span></label>
+        <input type="range" id="sl" min="100" max="500" value="200" oninput="update()">
+      </div>
+      <div class="ctrl">
+        <label id="force-label">Force F (N) <span id="vf">5000</span></label>
+        <input type="range" id="sf" min="100" max="50000" value="5000" oninput="update()">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Matériau</div>
+      <div class="ctrl">
+        <label>Module de Young E (GPa) <span id="ve">210</span></label>
+        <input type="range" id="se" min="70" max="300" value="210" oninput="update()">
+      </div>
+      <div class="ctrl">
+        <label>Limite élastique Re (MPa) <span id="vre">350</span></label>
+        <input type="range" id="sre" min="100" max="800" value="350" oninput="update()">
+      </div>
+      <div class="ctrl">
+        <label>Coefficient sécurité s <span id="vs">2</span></label>
+        <input type="range" id="ss2" min="1" max="6" step="0.5" value="2" oninput="update()">
+      </div>
+    </div>
+
+    <div class="panel-section">
+      <div class="panel-title">Résultats calculés</div>
+      <div class="metrics" id="metrics-grid"></div>
+    </div>
+
+    <div class="stress-bar-wrap">
+      <div class="stress-bar-label">Niveau de contrainte</div>
+      <div class="stress-bar"><div class="stress-needle" id="needle" style="left:5%"></div></div>
+      <div class="stress-bar-ticks"><span>0</span><span>σ_adm</span><span>Re</span><span>Rm</span></div>
+    </div>
+
+    <div id="status-box" class="status ok">
+      <div class="dot"></div>
+      <span id="status-text">Pièce conforme — Condition vérifiée</span>
+    </div>
+
+    <div class="panel-section" style="border:none">
+      <div class="panel-title">Formule appliquée</div>
+    </div>
+    <div class="formula-box" id="formula-box">σ = F / S</div>
+    <div class="info-box" id="info-box">
+      <strong>Traction :</strong> La force tire les deux extrémités de la pièce. La section S diminue légèrement (effet Poisson). La contrainte est uniforme dans toute la section.
+    </div>
+
+    <button class="btn btn-anim" id="btn-anim" onclick="toggleAnim()">▶ Lancer l'animation</button>
+    <button class="btn btn-reset" onclick="resetSim()">↺ Réinitialiser</button>
+
+    <div class="legend">
+      <div class="panel-title">Légende couleurs</div>
+      <div class="leg-item"><div class="leg-col" style="background:#00d4ff"></div>Zone normale / σ faible</div>
+      <div class="leg-item"><div class="leg-col" style="background:#16db65"></div>Zone en traction légère</div>
+      <div class="leg-item"><div class="leg-col" style="background:#ff8c00"></div>Zone à risque (proche σ_adm)</div>
+      <div class="leg-item"><div class="leg-col" style="background:#e63946"></div>Zone critique (σ > σ_adm)</div>
+      <div class="leg-item"><div class="leg-col" style="background:rgba(255,255,255,.3)"></div>Force / contrainte appliquée</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  THREE.JS SETUP
+// ═══════════════════════════════════════════════════════
+const canvas = document.getElementById('canvas3d');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+camera.position.set(5, 3, 7);
+camera.lookAt(0, 0, 0);
+
+// Lights
+const ambient = new THREE.AmbientLight(0x1a2a4a, 1.5);
+scene.add(ambient);
+const dirLight = new THREE.DirectionalLight(0xffffff, 2);
+dirLight.position.set(5, 10, 8);
+dirLight.castShadow = true;
+scene.add(dirLight);
+const blueLight = new THREE.PointLight(0x00d4ff, 1.5, 20);
+blueLight.position.set(-4, 4, 4);
+scene.add(blueLight);
+const redLight = new THREE.PointLight(0xe63946, 0.8, 15);
+redLight.position.set(4, -2, -4);
+scene.add(redLight);
+
+// Grid
+const gridHelper = new THREE.GridHelper(20, 20, 0x1a2a4a, 0x0f1a30);
+gridHelper.position.y = -2.5;
+scene.add(gridHelper);
+
+// Axes helper (small)
+const axes = new THREE.AxesHelper(1.5);
+axes.position.set(-6, -2, -6);
+scene.add(axes);
+
+// Mouse orbit
+let isDragging = false, lastX = 0, lastY = 0;
+let rotX = 0.2, rotY = 0.4, camDist = 9;
+const wrap = document.getElementById('canvas-wrap');
+wrap.addEventListener('mousedown', e => { isDragging = true; lastX = e.clientX; lastY = e.clientY; });
+wrap.addEventListener('mouseup', () => isDragging = false);
+wrap.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  rotY += (e.clientX - lastX) * 0.008;
+  rotX += (e.clientY - lastY) * 0.008;
+  rotX = Math.max(-1.2, Math.min(1.2, rotX));
+  lastX = e.clientX; lastY = e.clientY;
+});
+wrap.addEventListener('wheel', e => { camDist = Math.max(4, Math.min(20, camDist + e.deltaY * 0.01)); });
+// Touch
+wrap.addEventListener('touchstart', e => { isDragging = true; lastX = e.touches[0].clientX; lastY = e.touches[0].clientY; });
+wrap.addEventListener('touchend', () => isDragging = false);
+wrap.addEventListener('touchmove', e => {
+  if (!isDragging) return;
+  rotY += (e.touches[0].clientX - lastX) * 0.01;
+  rotX += (e.touches[0].clientY - lastY) * 0.01;
+  lastX = e.touches[0].clientX; lastY = e.touches[0].clientY;
+});
+
+// Resize
+function resize() {
+  const w = wrap.clientWidth, h = wrap.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(wrap);
+resize();
+
+// ═══════════════════════════════════════════════════════
+//  SCENE OBJECTS
+// ═══════════════════════════════════════════════════════
+let objects = [];
+let arrows = [];
+let deformGroup = new THREE.Group();
+scene.add(deformGroup);
+
+function clearScene() {
+  objects.forEach(o => scene.remove(o));
+  arrows.forEach(a => scene.remove(a));
+  objects = []; arrows = [];
+  while (deformGroup.children.length) deformGroup.remove(deformGroup.children[0]);
+}
+
+// Color from stress ratio (0=safe → 1=critical)
+function stressColor(ratio) {
+  const r = Math.min(1, ratio);
+  if (r < 0.33) return new THREE.Color(0x00d4ff).lerp(new THREE.Color(0x16db65), r / 0.33);
+  if (r < 0.66) return new THREE.Color(0x16db65).lerp(new THREE.Color(0xff8c00), (r - 0.33) / 0.33);
+  return new THREE.Color(0xff8c00).lerp(new THREE.Color(0xe63946), (r - 0.66) / 0.34);
+}
+
+// Arrow helper
+function makeArrow(dir, origin, length, color, headLen = 0.25) {
+  dir = dir.clone().normalize();
+  const arrow = new THREE.ArrowHelper(dir, origin, length, color, headLen, 0.12);
+  scene.add(arrow);
+  arrows.push(arrow);
+  return arrow;
+}
+
+// ── TUBE with per-vertex color (segmented for deformation viz) ──
+function buildSegmentedCylinder(rTop, rBot, height, segs, stacks, stressRatioFn) {
+  const geo = new THREE.CylinderGeometry(rTop, rBot, height, segs, stacks, false);
+  const colors = [];
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i); // -height/2 to +height/2
+    const t = (y + height / 2) / height; // 0..1
+    const ratio = stressRatioFn(t, pos.getX(i), pos.getZ(i));
+    const c = stressColor(ratio);
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.MeshPhysicalMaterial({
+    vertexColors: true, roughness: 0.25, metalness: 0.7,
+    clearcoat: 0.4, clearcoatRoughness: 0.1,
+    side: THREE.FrontSide
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
+// ══ ÉTAT GLOBAL ══
+let mode = 'traction';
+let animRunning = false, animT = 0;
+let currentRatio = 0;
+
+// ═══════════════════════════════════════════════════════
+//  BUILD SCENE PER MODE
+// ═══════════════════════════════════════════════════════
+function buildScene() {
+  clearScene();
+  const d = +document.getElementById('sd').value / 1000;   // m
+  const L = +document.getElementById('sl').value / 1000;   // m
+  const F = +document.getElementById('sf').value;          // N
+  const E = +document.getElementById('se').value * 1e9;    // Pa
+  const Re = +document.getElementById('sre').value * 1e6;  // Pa
+  const s = +document.getElementById('ss2').value;
+  const r = d / 2;
+  const S = Math.PI * r * r;
+  const sadm = Re / s;
+
+  // ── SCALING for Three.js (metres → scene units) ──
+  const scale = 4.0;  // 1m = scale units
+  const R3 = r * scale;
+  const L3 = L * scale;
+
+  if (mode === 'traction') {
+    const sigma = F / S;
+    currentRatio = sigma / sadm;
+    const deform = (F * L) / (E * S);
+    const dL3 = deform * scale * 40; // exaggerate
+    // Animated elongation
+    const anim = animRunning ? animT : 1;
+    const curL3 = L3 + dL3 * anim;
+    // Striction (reduce radius at center)
+    const stricFactor = 1 - (deform / L) * 150 * anim;
+    const mesh = buildSegmentedCylinder(R3 * Math.max(0.6, stricFactor), R3 * Math.max(0.6, stricFactor), curL3, 32, 24, (t, x, z) => {
+      const radial = Math.sqrt(x * x + z * z) / R3;
+      return Math.min(currentRatio, 1) * (0.9 + 0.2 * radial);
+    });
+    mesh.castShadow = true;
+    deformGroup.add(mesh);
+    // Ghost original
+    const ghost = new THREE.Mesh(
+      new THREE.CylinderGeometry(R3, R3, L3, 32, 1),
+      new THREE.MeshBasicMaterial({ color: 0x334466, wireframe: true, opacity: 0.2, transparent: true })
+    );
+    deformGroup.add(ghost);
+    // Arrows
+    makeArrow(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, curL3 / 2 + 0.1, 0), 0.8, 0x00d4ff);
+    makeArrow(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -curL3 / 2 - 0.1, 0), 0.8, 0x00d4ff);
+    updateMetrics({ 'σ (MPa)': (sigma / 1e6).toFixed(2), 'σ_adm (MPa)': (sadm / 1e6).toFixed(1), 'ΔL (mm)': (deform * 1000).toFixed(3), 'ε (‰)': ((deform / L) * 1000).toFixed(3) }, sigma, sadm, Re);
+    updateFormula('σ = F / S\nΔL = F·L / (E·S)', `σ = ${F}/${(S * 1e6).toFixed(1)}mm²\n  = ${(sigma / 1e6).toFixed(2)} MPa`);
+    updateInfo('traction', sigma, sadm, Re, deform * 1000);
+
+  } else if (mode === 'compression') {
+    const sigma = F / S; // absolute value
+    currentRatio = sigma / sadm;
+    const deform = (F * L) / (E * S);
+    const anim = animRunning ? animT : 1;
+    const curL3 = L3 - (deform * scale * 40) * anim;
+    const bulgeFactor = 1 + (deform / L) * 200 * anim;
+    const mesh = buildSegmentedCylinder(R3 * bulgeFactor, R3 * bulgeFactor, Math.max(curL3, 0.2), 32, 24, (t, x, z) => {
+      const radial = Math.sqrt(x * x + z * z) / R3;
+      return Math.min(currentRatio, 1) * (0.7 + 0.5 * radial);
+    });
+    mesh.castShadow = true;
+    deformGroup.add(mesh);
+    // Ghost
+    const ghost = new THREE.Mesh(
+      new THREE.CylinderGeometry(R3, R3, L3, 32, 1),
+      new THREE.MeshBasicMaterial({ color: 0x334466, wireframe: true, opacity: 0.2, transparent: true })
+    );
+    deformGroup.add(ghost);
+    // Compression arrows (inward)
+    makeArrow(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, curL3 / 2 + 0.8, 0), 0.75, 0xe63946);
+    makeArrow(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, -curL3 / 2 - 0.8, 0), 0.75, 0xe63946);
+    updateMetrics({ 'σ_c (MPa)': (sigma / 1e6).toFixed(2), 'σ_adm (MPa)': (sadm / 1e6).toFixed(1), 'ΔL (mm)': -(deform * 1000).toFixed(3), 'Gonflement': `+${((bulgeFactor - 1) * 100).toFixed(1)}%` }, sigma, sadm, Re);
+    updateFormula('σ_c = F / S\nΔL = -F·L / (E·S)', `σ_c = ${(sigma / 1e6).toFixed(2)} MPa`);
+    updateInfo('compression', sigma, sadm, Re, deform * 1000);
+
+  } else if (mode === 'flexion') {
+    const W_f = (Math.PI * Math.pow(d, 3)) / 32;
+    const Mf = F * L / 4; // charge centrale sur appuis simples
+    const sigma_max = Mf / W_f;
+    const I = (Math.PI * Math.pow(d, 4)) / 64;
+    const fleche = (F * Math.pow(L, 3)) / (48 * E * I);
+    currentRatio = sigma_max / sadm;
+    const anim = animRunning ? animT : 1;
+    const fScale = fleche * scale * 60 * anim;
+    // Build as a series of slices forming a curve
+    const segs = 40;
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const x = (t - 0.5) * L3;
+      // Deflection shape: parabolic for UDL approx
+      const ytx = (4 * t * (1 - t)); // 0..1 peak at center
+      const y = -ytx * fScale;
+      const angle = Math.atan2(-fScale * (1 - 2 * t) * 4 / L3 * (1 / segs * L3), 1);
+      const segRatio = Math.abs(x) / (L3 / 2); // max stress at center top/bot
+      const slice = buildSegmentedCylinder(R3, R3, L3 / segs * 1.02, 20, 4, (tv, sx, sz) => {
+        // Max stress at top/bottom fiber (sz direction)
+        const fiberRatio = Math.abs(sz) / R3;
+        const posRatio = 1 - Math.abs(t - 0.5) * 2;
+        return Math.min(currentRatio, 1) * fiberRatio * posRatio;
+      });
+      slice.rotation.z = Math.PI / 2;
+      slice.position.set(x + L3 / segs / 2, y, 0);
+      slice.rotation.x = angle;
+      slice.castShadow = true;
+      deformGroup.add(slice);
+    }
+    // Supports
+    const suppGeo = new THREE.ConeGeometry(0.15, 0.35, 3);
+    const suppMat = new THREE.MeshPhongMaterial({ color: 0x334155 });
+    const suppL = new THREE.Mesh(suppGeo, suppMat);
+    suppL.position.set(-L3 / 2, -R3 - 0.2, 0);
+    const suppR = new THREE.Mesh(suppGeo, suppMat);
+    suppR.position.set(L3 / 2, -R3 - 0.2, 0);
+    scene.add(suppL); scene.add(suppR);
+    objects.push(suppL, suppR);
+    // Force arrow at center
+    makeArrow(new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, R3 + 0.8, 0), 0.75, 0x16db65);
+    updateMetrics({ 'Mf_max (N·m)': Mf.toFixed(1), 'σ_max (MPa)': (sigma_max / 1e6).toFixed(2), 'Flèche (mm)': (fleche * 1000).toFixed(3), 'σ_adm (MPa)': (sadm / 1e6).toFixed(1) }, sigma_max, sadm, Re);
+    updateFormula('σ_max = Mf / W\nMf = F·L/4\nf = FL³/(48EI)', `Mf = ${Mf.toFixed(1)} N·m\nσ = ${(sigma_max / 1e6).toFixed(2)} MPa`);
+    updateInfo('flexion', sigma_max, sadm, Re, fleche * 1000);
+
+  } else if (mode === 'torsion') {
+    const Wp = (Math.PI * Math.pow(d, 3)) / 16;
+    const tau_max = F / Wp; // F used as torque Mt in N·m
+    const sadm_tau = sadm * 0.6;
+    currentRatio = tau_max / sadm_tau;
+    const Ip = (Math.PI * Math.pow(d, 4)) / 32;
+    const G = 80e9;
+    const phi = (F * L) / (G * Ip);
+    const anim = animRunning ? animT : 1;
+    const phiAnim = phi * anim * 30; // exaggerate rotation angle
+
+    // Build twisted cylinder — slices rotated progressively
+    const segs = 50;
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const y = (t - 0.5) * L3;
+      const twist = phiAnim * t;
+      const slice = buildSegmentedCylinder(R3, R3, L3 / segs * 1.02, 24, 1, (tv, sx, sz) => {
+        const radial = Math.sqrt(sx * sx + sz * sz) / R3; // max at surface
+        return Math.min(currentRatio, 1) * radial;
+      });
+      slice.position.y = y;
+      slice.rotation.y = twist;
+      slice.castShadow = true;
+      deformGroup.add(slice);
+    }
+    // Ghost original
+    const ghost = new THREE.Mesh(
+      new THREE.CylinderGeometry(R3, R3, L3, 24, 1),
+      new THREE.MeshBasicMaterial({ color: 0x334466, wireframe: true, opacity: 0.15, transparent: true })
+    );
+    deformGroup.add(ghost);
+    // Circular torque arrows
+    const tCurve = new THREE.EllipseCurve(0, 0, R3 + 0.4, R3 + 0.4, 0, Math.PI * 1.5, false, 0);
+    const pts = tCurve.getPoints(40);
+    const tGeo = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p.x, L3 / 2 + 0.05, p.y)));
+    const tLine = new THREE.Line(tGeo, new THREE.LineBasicMaterial({ color: 0xff8c00, linewidth: 2 }));
+    scene.add(tLine); objects.push(tLine);
+    const tCurve2 = new THREE.EllipseCurve(0, 0, R3 + 0.4, R3 + 0.4, Math.PI * 0.5, Math.PI * 2, false, 0);
+    const pts2 = tCurve2.getPoints(40);
+    const tGeo2 = new THREE.BufferGeometry().setFromPoints(pts2.map(p => new THREE.Vector3(p.x, -L3 / 2 - 0.05, p.y)));
+    const tLine2 = new THREE.Line(tGeo2, new THREE.LineBasicMaterial({ color: 0xff8c00, linewidth: 2 }));
+    scene.add(tLine2); objects.push(tLine2);
+    makeArrow(new THREE.Vector3(0, 1, 0), new THREE.Vector3(R3 + 0.4, L3 / 2 + 0.05, 0), 0.5, 0xff8c00, 0.2);
+    makeArrow(new THREE.Vector3(0, -1, 0), new THREE.Vector3(-(R3 + 0.4), -L3 / 2 - 0.05, 0), 0.5, 0xff8c00, 0.2);
+    updateMetrics({ 'τ_max (MPa)': (tau_max / 1e6).toFixed(2), 'τ_adm (MPa)': (sadm_tau / 1e6).toFixed(1), 'φ (rad)': phi.toFixed(4), 'φ (°)': (phi * 180 / Math.PI).toFixed(3) }, tau_max, sadm_tau, Re * 0.6);
+    updateFormula('τ = Mt / Wp\nWp = πd³/16\nφ = Mt·L / (G·Ip)', `Mt = ${F} N·m\nτ = ${(tau_max / 1e6).toFixed(2)} MPa`);
+    updateInfo('torsion', tau_max, sadm_tau, Re * 0.6, phi * 180 / Math.PI);
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI UPDATES
+// ═══════════════════════════════════════════════════════
+const modeData = {
+  traction:    { label: 'TRACTION', color: 'var(--t1)', desc: 'Force axiale qui étire la pièce — les fibres s\'allongent, la section se réduit (striction)', forceLabel: 'Force F (N)' },
+  compression: { label: 'COMPRESSION', color: 'var(--t2)', desc: 'Force axiale qui écrase la pièce — gonflement latéral par effet Poisson, risque de flambement', forceLabel: 'Force F (N)' },
+  flexion:     { label: 'FLEXION', color: 'var(--t3)', desc: 'Charge transversale — fibres supérieures en compression, inférieures en traction, flèche au centre', forceLabel: 'Force F (N)' },
+  torsion:     { label: 'TORSION', color: 'var(--t4)', desc: 'Couple de torsion — contrainte de cisaillement τ maximale en surface, nulle au centre', forceLabel: 'Couple Mt (N·m)' },
+};
+
+function updateMetrics(vals, sigma, sadm, Re) {
+  const grid = document.getElementById('metrics-grid');
+  grid.innerHTML = '';
+  Object.entries(vals).forEach(([k, v]) => {
+    const div = document.createElement('div');
+    const cls = sigma > Re ? 'bad' : sigma > sadm ? 'warn' : 'ok';
+    div.className = `metric ${k.includes('σ') || k.includes('τ') ? cls : ''}`;
+    div.innerHTML = `<div class="ml">${k}</div><div class="mv">${v}</div>`;
+    grid.appendChild(div);
+  });
+  // needle
+  const ratio = Math.min(sigma / Re, 1.2);
+  document.getElementById('needle').style.left = Math.min(ratio / 1.2 * 100, 98) + '%';
+  // status
+  const sbox = document.getElementById('status-box');
+  const stxt = document.getElementById('status-text');
+  if (sigma > Re) { sbox.className = 'status bad'; stxt.textContent = 'RUPTURE — σ dépasse Re !'; }
+  else if (sigma > sadm) { sbox.className = 'status warn'; stxt.textContent = 'ATTENTION — σ dépasse σ_adm !'; }
+  else { sbox.className = 'status ok'; stxt.textContent = 'Pièce conforme — Condition vérifiée'; }
+}
+
+function updateFormula(f, calc) {
+  document.getElementById('formula-box').textContent = f + '\n\n▶ ' + calc;
+}
+
+const infoTexts = {
+  traction: (s, sa, Re, v) => `<strong>Traction :</strong> σ = ${s} MPa &nbsp;|&nbsp; σ_adm = ${sa} MPa<br>Allongement ΔL = <strong>${v} mm</strong><br>La section se réduit légèrement (effet Poisson ν≈0.3).`,
+  compression: (s, sa, Re, v) => `<strong>Compression :</strong> σ_c = ${s} MPa &nbsp;|&nbsp; σ_adm = ${sa} MPa<br>Raccourcissement ΔL = <strong>−${v} mm</strong><br>Risque de flambement si L/d &gt; 10.`,
+  flexion: (s, sa, Re, v) => `<strong>Flexion :</strong> σ_max = ${s} MPa &nbsp;|&nbsp; σ_adm = ${sa} MPa<br>Flèche f = <strong>${v} mm</strong><br>Zone rouge = fibres extrêmes (traction/compression max).`,
+  torsion: (s, sa, Re, v) => `<strong>Torsion :</strong> τ_max = ${s} MPa &nbsp;|&nbsp; τ_adm = ${sa} MPa<br>Angle de torsion φ = <strong>${(+v).toFixed(3)}°</strong><br>La contrainte est nulle au centre et max en surface.`,
+};
+
+function updateInfo(m, sigma, sadm, Re, v) {
+  const si = (sigma / 1e6).toFixed(2), sa = (sadm / 1e6).toFixed(1);
+  document.getElementById('info-box').innerHTML = infoTexts[m](si, sa, Re, typeof v === 'number' ? Math.abs(v).toFixed(3) : v);
+}
+
+function update() {
+  // Sync slider display values
+  document.getElementById('vd').textContent = document.getElementById('sd').value;
+  document.getElementById('vl').textContent = document.getElementById('sl').value;
+  document.getElementById('vf').textContent = document.getElementById('sf').value;
+  document.getElementById('ve').textContent = document.getElementById('se').value;
+  document.getElementById('vre').textContent = document.getElementById('sre').value;
+  document.getElementById('vs').textContent = document.getElementById('ss2').value;
+  buildScene();
+}
+
+function setMode(m) {
+  mode = m;
+  animRunning = false; animT = 0;
+  document.getElementById('btn-anim').textContent = '▶ Lancer l\'animation';
+  // Update tabs
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelector('.t-' + m).classList.add('active');
+  // Update mode bar
+  const md = modeData[m];
+  document.getElementById('mb-name').textContent = md.label;
+  document.getElementById('mb-name').style.color = md.color;
+  document.getElementById('mb-desc').textContent = md.desc;
+  document.getElementById('force-label').childNodes[0].textContent = md.forceLabel + ' ';
+  // Reset sliders to good defaults
+  if (m === 'torsion') {
+    document.getElementById('sf').max = 2000;
+    document.getElementById('sf').value = 200;
+  } else {
+    document.getElementById('sf').max = 50000;
+    document.getElementById('sf').value = 5000;
+  }
+  update();
+}
+
+function toggleAnim() {
+  animRunning = !animRunning;
+  document.getElementById('btn-anim').textContent = animRunning ? '⏸ Pause animation' : '▶ Lancer l\'animation';
+}
+
+function resetSim() {
+  animRunning = false; animT = 0;
+  document.getElementById('btn-anim').textContent = '▶ Lancer l\'animation';
+  document.getElementById('sd').value = 30;
+  document.getElementById('sl').value = 200;
+  document.getElementById('sf').value = mode === 'torsion' ? 200 : 5000;
+  document.getElementById('se').value = 210;
+  document.getElementById('sre').value = 350;
+  document.getElementById('ss2').value = 2;
+  update();
+}
+
+// ═══════════════════════════════════════════════════════
+//  RENDER LOOP
+// ═══════════════════════════════════════════════════════
+let lastBuild = 0;
+function animate(time) {
+  requestAnimationFrame(animate);
+  // Camera orbit
+  camera.position.x = camDist * Math.sin(rotY) * Math.cos(rotX);
+  camera.position.y = camDist * Math.sin(rotX);
+  camera.position.z = camDist * Math.cos(rotY) * Math.cos(rotX);
+  camera.lookAt(0, 0, 0);
+  // Auto-slow rotation when not dragging
+  if (!isDragging) rotY += 0.003;
+  // Animate deformation
+  if (animRunning) {
+    animT = (Math.sin(time * 0.002) * 0.5 + 0.5); // 0..1 oscillation
+    if (time - lastBuild > 50) { buildScene(); lastBuild = time; }
+  }
+  // Lights pulse
+  blueLight.intensity = 1.5 + Math.sin(time * 0.001) * 0.3;
+  renderer.render(scene, camera);
+}
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+update();
+animate(0);
+</script>
+</body>
+</html>
